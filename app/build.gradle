@@ -2,15 +2,18 @@ apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 apply plugin: 'kotlin-kapt'
 
+def automationKeystore = providers.environmentVariable('ZHIJIAN_ANDROID_KEYSTORE').orNull
+def automationSigningPassword = providers.environmentVariable('ZHIJIAN_ANDROID_KEYSTORE_PASSWORD').orNull
+
 android {
     namespace 'com.ven.assistsx'
     compileSdk rootProject.ext.compileSdk
     defaultConfig {
-        applicationId "com.ven.assistsx"
+        applicationId "local.zhijian.kingdom.automation"
         minSdk rootProject.ext.minSdk
         targetSdk rootProject.ext.targetSdk
-        versionCode rootProject.ext.versionCode
-        versionName rootProject.ext.versionName
+        versionCode 11000
+        versionName "1.1.0"
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
         ndk {
@@ -19,26 +22,21 @@ android {
         }
     }
 
-    signingConfigs {
-        debug {
-            storeFile file('assistsx.jks')
-            storePassword '123321'
-            keyAlias '1'
-            keyPassword '123321'
-        }
-        release {
-            storeFile file('assistsx.jks')
-            storePassword '123321'
-            keyAlias '1'
-            keyPassword '123321'
+    if (automationKeystore && automationSigningPassword) {
+        signingConfigs {
+            release {
+                storeFile file(automationKeystore)
+                storePassword automationSigningPassword
+                keyAlias 'zhijian-android'
+                keyPassword automationSigningPassword
+            }
         }
     }
     buildTypes {
-        debug {
-            signingConfig signingConfigs.debug
-        }
         release {
-            signingConfig signingConfigs.release
+            if (automationKeystore && automationSigningPassword) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

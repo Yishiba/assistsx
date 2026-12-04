@@ -1,0 +1,14 @@
+{
+  "name": "指尖王国 · 日常挂机",
+  "description": "在 AssistsX 浮窗中配置并运行微信小游戏日常任务",
+  "version": "1.1.0",
+  "versionName": "1.1.0",
+  "versionCode": 2,
+  "packageName": "local.zhijian.kingdom.daily",
+  "main": "index.html",
+  "index": "index.html",
+  "isShowOverlay": true,
+  "indexInOverlay": true,
+  "overlayTitle": "指尖王国",
+  "needScreenCapture": false
+}

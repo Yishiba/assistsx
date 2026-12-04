@@ -15,4 +15,10 @@
     <string name="action_install">安装</string>
     <string name="action_launch">启动</string>
     <string name="action_close">关闭</string>
+    <string name="default_plugin_asset_directory" translatable="false">assistsx-simple</string>
+    <bool name="start_plugin_on_row_tap">false</bool>
+    <string name="default_plugin_installed">内置插件已就绪</string>
+    <string name="overlay_permission_title">开启悬浮窗</string>
+    <string name="overlay_permission_description">请在系统设置中允许本应用在其他应用上层显示。</string>
+    <string name="action_open_settings">前往设置</string>
 </resources>

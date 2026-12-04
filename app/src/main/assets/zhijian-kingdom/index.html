@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>指尖王国 · 日常挂机</title>
+  <link rel="stylesheet" href="css/style.css">
+  <!-- 使用官方 IIFE 发布包与经典脚本，静态 HTTP 和本地文件都能加载。 -->
+  <script defer src="vendor/assistsx-js-0.3.1.global.js"></script>
+  <script defer src="js/config.js"></script>
+  <script defer src="js/dailyHistory.js"></script>
+  <script defer src="js/selectors.js"></script>
+  <script defer src="js/gameAction.js"></script>
+  <script defer src="js/scheduler.js"></script>
+  <script defer src="js/tasks/common.js"></script>
+  <script defer src="js/tasks/allianceReward.js"></script>
+  <script defer src="js/tasks/titan.js"></script>
+  <script defer src="js/tasks/exploration.js"></script>
+  <script defer src="js/main.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="page-heading">
+      <div>
+        <p class="eyebrow">指尖王国</p>
+        <h1>挂机控制台</h1>
+      </div>
+      <span class="mode" id="mode"></span>
+    </header>
+    <p class="environment" id="environment"></p>
+
+    <div class="layout">
+      <section class="runtime" aria-labelledby="runtime-title">
+        <div class="panel run-panel">
+          <div class="panel-heading">
+            <h2 id="runtime-title">运行控制</h2>
+            <span class="state" id="state" role="status">待运行</span>
+          </div>
+          <div class="current">
+            <div>
+              <p class="current-label">当前任务</p>
+              <p id="current-task">暂无任务</p>
+              <p id="current-step"></p>
+            </div>
+            <span id="progress-label">0 / 0</span>
+          </div>
+          <progress aria-label="队列进度" id="progress" value="0" max="1"></progress>
+          <div class="controls">
+            <button type="button" class="primary" id="start">运行脚本</button>
+            <button type="button" id="float">启动浮窗</button>
+            <button type="button" id="toggle" disabled>暂停</button>
+            <button type="button" id="skip" disabled>结束当前任务</button>
+            <button type="button" class="danger" id="stop" disabled>停止</button>
+          </div>
+          <p class="notice" id="runtime-notice" role="status"></p>
+        </div>
+
+        <div class="panel queue-panel">
+          <div class="panel-heading"><h2>执行队列</h2><span id="queue-count"></span></div>
+          <ol class="queue" id="queue"></ol>
+          <p id="queue-empty">勾选任务后生成队列。</p>
+        </div>
+
+        <details class="panel log-panel" open>
+          <summary>最近日志</summary>
+          <ol class="logs" id="logs" aria-label="最近日志"></ol>
+          <p id="log-empty">运行记录会显示在这里。</p>
+        </details>
+      </section>
+
+      <form class="panel settings" id="config-form">
+        <div class="panel-heading settings-heading">
+          <h2>任务配置</h2>
+          <button type="submit">保存配置</button>
+        </div>
+        <p class="notice" id="save-notice" role="status"></p>
+        <nav class="section-nav" aria-label="任务配置页面">
+          <button type="button" data-view="daily-view" aria-pressed="true" aria-controls="daily-view">日常挂机</button>
+          <button type="button" data-view="single-view" aria-pressed="false" aria-controls="single-view">单任务挂机</button>
+          <button type="button" data-view="settings-view" aria-pressed="false" aria-controls="settings-view">日常设置</button>
+          <button type="button" data-view="guide-view" aria-pressed="false" aria-controls="guide-view">使用说明</button>
+        </nav>
+        <section id="daily-view" aria-label="日常挂机">
+          <fieldset>
+            <legend>日常任务</legend>
+            <div class="choices" id="daily"></div>
+          </fieldset>
+          <fieldset>
+            <legend>每日领奖</legend>
+            <label class="choice"><input type="checkbox" id="rewards-enabled">领奖总开关</label>
+            <p class="hint">按设备本地日期判断。已确认的分项当天再运行会跳过。</p>
+            <div class="choices grouped" id="rewards"></div>
+          </fieldset>
+          <fieldset>
+            <legend>采集、跟车与探索</legend>
+            <div class="choices" id="repeat"></div>
+            <p class="hint">可同时勾选，按勾选顺序依次操作游戏画面。</p>
+          </fieldset>
+        </section>
+        <section id="single-view" aria-label="单任务挂机" hidden>
+          <label class="select-label" for="single-task">执行任务</label>
+          <select id="single-task"></select>
+          <p class="hint">单任务沿用日常设置、领奖总开关和当日记录。日常队列的勾选保持原样。</p>
+        </section>
+        <section id="settings-view" aria-label="日常设置" hidden>
+          <fieldset>
+            <legend>采集资源</legend>
+            <div class="chips" id="resources"></div>
+          </fieldset>
+          <fieldset>
+            <legend>跟车次数与洞穴等级</legend>
+            <div class="number-fields" id="numbers"></div>
+            <label class="choice grouped"><input type="checkbox" id="titan-stamina">跟车泰坦自动体力</label>
+          </fieldset>
+          <fieldset>
+            <legend>冰系远征废墟等级</legend>
+            <div class="chips" id="ruins"></div>
+          </fieldset>
+          <fieldset>
+            <legend>宝库时间设置</legend>
+            <div class="number-fields">
+              <label>开始时间<input id="treasury-from" type="time"></label>
+              <label>结束时间<input id="treasury-until" type="time"></label>
+            </div>
+            <p class="hint">轮到宝库时检查设备时间。支持跨午夜，起止相同代表全天。</p>
+          </fieldset>
+        </section>
+        <section id="guide-view" aria-label="使用说明" hidden>
+          <p class="hint">浏览器使用模拟画面。手机使用 AssistsX 导入插件并打开《指尖王国》，再将浮窗移出游戏操作区域。</p>
+          <p class="hint">下面列出当前设置需要标定的真机节点。请在 selectors.js 填写实际定位值。</p>
+          <ul id="calibration-list" class="calibration-list"></ul>
+        </section>
+      </form>
+    </div>
+  </main>
+</body>
+</html>

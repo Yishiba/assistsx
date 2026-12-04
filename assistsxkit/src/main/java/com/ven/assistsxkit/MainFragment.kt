@@ -40,6 +40,7 @@ import kotlinx.coroutines.delay
 open class MainFragment : Fragment() {
     protected val viewBind: FragmentMainBinding by lazy {
         FragmentMainBinding.inflate(layoutInflater).apply {
+            toolbar.title = getString(R.string.app_name)
             btnEnable.setOnClickListener {
                 AssistsCore.openAccessibilitySetting()
                 startActivity(Intent(requireActivity(), SettingGuideActivity::class.java))

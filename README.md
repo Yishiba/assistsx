@@ -1,4 +1,13 @@
 # Assistsx
+
+## 指尖王国内置版
+
+本分支把指尖王国控制台放在 `app/src/main/assets/zhijian-kingdom`。首次开启无障碍服务后，宿主会注册内置插件，列表中点「指尖王国 · 日常挂机」即可打开。首次运行会引导开启悬浮窗。安装使用一个 APK。
+
+应用包名为 `local.zhijian.kingdom.automation`。发布构建用 `:app:assembleRelease`，从 `ZHIJIAN_ANDROID_KEYSTORE` 和 `ZHIJIAN_ANDROID_KEYSTORE_PASSWORD` 读取本机签名配置。密钥别名为 `zhijian-android`。后续安装包需沿用同一签名。
+
+内置脚本使用现有真机标定状态。缺少游戏定位值的任务会显示「待真机标定」并跳过。
+
 - 用于[assistsx-js](https://github.com/ven-coder/assistsx-js)开发的自动化插件运行平台App，支持插件的本地安装、局域网安装、在线加载方式运行
 - 该App基于 [assists-web](https://github.com/ven-coder/assists) 开源库开发（Maven Central：`io.github.ven-coder`）
 - **开源版说明**：本仓库不包含插件商店与节点分析服务相关源码

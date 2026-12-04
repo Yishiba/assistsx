@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.text.InputType
 import android.widget.Toast
 import java.io.File
@@ -69,7 +70,18 @@ open class InstalledPluginsFragment : Fragment() {
     protected val tempDir: File by lazy { File(context?.cacheDir, "temp_plugins").apply { mkdirs() } }
     protected val pluginsDir: File by lazy { File(context?.filesDir, "plugins").apply { mkdirs() } }
 
-    protected var defaultAssetsPlugin = "assistsx-simple"
+    protected var defaultAssetsPlugin: String? = null
+    private val defaultPluginAssets
+        get() = defaultAssetsPlugin ?: getString(R.string.default_plugin_asset_directory)
+
+    private var pendingOverlayPlugin: Plugin? = null
+    private val overlayPermissionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val plugin = pendingOverlayPlugin
+        pendingOverlayPlugin = null
+        if (plugin != null && context?.let { Settings.canDrawOverlays(it) } == true) {
+            handlePluginAction(plugin)
+        }
+    }
     var pluginList = listOf<Plugin>()
 
     // 注册文件选择结果处理器
@@ -138,8 +150,11 @@ open class InstalledPluginsFragment : Fragment() {
     private fun setupRecyclerView() {
         pluginAdapter = InstalledPluginAdapter(
             onItemClick = { plugin ->
-                // 显示插件详情对话框
-                showPluginDetailDialog(plugin)
+                if (resources.getBoolean(R.bool.start_plugin_on_row_tap)) {
+                    handlePluginAction(plugin)
+                } else {
+                    showPluginDetailDialog(plugin)
+                }
             },
             onActionClick = { plugin ->
                 // 处理插件操作按钮点击
@@ -698,6 +713,21 @@ open class InstalledPluginsFragment : Fragment() {
     }
 
     open fun handlePluginAction(plugin: Plugin) {
+        val context = context ?: return
+        if ((plugin.indexInOverlay == true || plugin.isShowOverlay) && !Settings.canDrawOverlays(context)) {
+            MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.overlay_permission_title)
+                .setMessage(R.string.overlay_permission_description)
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton(R.string.action_open_settings) { _, _ ->
+                    pendingOverlayPlugin = plugin
+                    overlayPermissionLauncher.launch(
+                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                    )
+                }
+                .show()
+            return
+        }
         CoroutineWrapper.launch {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && plugin.needScreenCapture && !MPManager.isEnable) {
                 val result = MPManager.request(autoAllow = true)
@@ -967,7 +997,7 @@ open class InstalledPluginsFragment : Fragment() {
                     FirstInstallHelper.markDefaultPluginInstalled()
 
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "欢迎使用AssistsX-Open！已为您安装默认示例插件", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, R.string.default_plugin_installed, Toast.LENGTH_SHORT).show()
                         // 刷新插件列表
                         loadInstalledPlugins()
                     }
@@ -975,8 +1005,6 @@ open class InstalledPluginsFragment : Fragment() {
                     withContext(Dispatchers.Main) {
                         Toast.makeText(context, "安装默认插件失败：${e.message}", Toast.LENGTH_SHORT).show()
                     }
-                    // 即使安装失败也标记为已安装，避免重复尝试
-                    FirstInstallHelper.markFirstInstallCompleted()
                 }
             }
         }
@@ -1000,7 +1028,7 @@ open class InstalledPluginsFragment : Fragment() {
                 }
 
                 // 从assets目录复制默认插件文件
-                copyAssetsToPluginDir(defaultAssetsPlugin, pluginDir)
+                copyAssetsToPluginDir(defaultPluginAssets, pluginDir)
 
                 // 从配置文件创建默认插件对象
                 // index 兼容两种字段命名：Vue 脚手架 config.json 用 index，旧格式 assistsx_plugin_config.json 用 main
@@ -1016,6 +1044,7 @@ open class InstalledPluginsFragment : Fragment() {
                     packageName = packageName,
                     isShowOverlay = configJson.optBoolean("isShowOverlay", false),
                     needScreenCapture = configJson.optBoolean("needScreenCapture", false),
+                    indexInOverlay = configJson.optBoolean("indexInOverlay", false),
                     overlayTitle = configJson.optString("overlayTitle", ""),
                     main = configJson.optString("main", ""),
                     index = defaultIndex,
@@ -1045,7 +1074,7 @@ open class InstalledPluginsFragment : Fragment() {
             )
             val configContent = possibleConfigNames
                 .mapNotNull { configName ->
-                    val assetPath = "$defaultAssetsPlugin/$configName"
+                    val assetPath = "$defaultPluginAssets/$configName"
                     runCatching {
                         assetManager.open(assetPath).use { inputStream ->
                             inputStream.bufferedReader().use { it.readText() }
