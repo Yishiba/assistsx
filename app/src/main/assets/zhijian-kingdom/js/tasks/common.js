@@ -94,20 +94,26 @@
         if (!sent) return false;
       }
       return actions.waitFor(panel.page, step);
-    }, { allowBack: false });
+    }, { allowBack: false, onPopupClosed: () => { sent = false; } });
   }
 
-  async function closeResult(ctx, panel, confirmation = panel.confirmation, close = panel.close) {
+  async function closeResult(ctx, panel, {
+    confirmation = panel.confirmation, close = panel.close, allowHome = false
+  } = {}) {
     let sent = false;
-    await ctx.step("关闭结果并确认任务页", async step => {
+    await ctx.step("关闭结果并确认返回页面", async step => {
       const { actions } = ctx;
       if (!sent && await actions.find(confirmation, step)) {
         sent = await actions.click(close, step, confirmation);
         if (!sent) return false;
       }
       while (await actions.find(confirmation, step)) await actions.delay(180, step);
-      return actions.waitFor(panel.page, step);
-    }, { guard: panel.page, allowBack: false });
+      while (!await actions.find(panel.page, step)) {
+        if (allowHome && await actions.find(home, step)) return true;
+        await actions.delay(180, step);
+      }
+      return true;
+    }, { guard: panel.page, allowBack: false, onPopupClosed: () => { sent = false; } });
   }
 
   async function finish(ctx, panel) {
@@ -117,7 +123,7 @@
   async function confirmAction(ctx, panel, {
     label = "操作并确认结果",
     guard = panel.page, button = panel.action, success = panel.confirmation,
-    already, exhausted, blocked, onConfirmed
+    already, exhausted, unavailable, blocked, onConfirmed
   } = {}) {
     let sent = false;
     return ctx.step(label, async step => {
@@ -133,6 +139,7 @@
           return "already";
         }
         if (exhausted && await actions.find(exhausted, step)) return "exhausted";
+        if (unavailable && await actions.find(unavailable, step)) return "unavailable";
         if (blocked && await actions.find(blocked, step)) return "blocked";
         if (!sent && await actions.find(guard, step)) {
           sent = await actions.click(button, step, guard);

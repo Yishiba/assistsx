@@ -10,6 +10,8 @@
 
 应用包名为 `local.zhijian.kingdom.automation`。发布构建用 `:app:assembleRelease`，从 `ZHIJIAN_ANDROID_KEYSTORE` 和 `ZHIJIAN_ANDROID_KEYSTORE_PASSWORD` 读取本机签名配置。密钥别名为 `zhijian-android`。后续安装包需沿用同一签名。
 
+1.1.1 测试包支持覆盖安装 1.1.0。打开应用后，宿主更新内置脚本，同时保留已保存的配置和今日领奖记录。
+
 内置脚本使用现有真机标定状态。缺少游戏定位值的任务会显示「待真机标定」并跳过。
 
 - 用于[assistsx-js](https://github.com/ven-coder/assistsx-js)开发的自动化插件运行平台App，支持插件的本地安装、局域网安装、在线加载方式运行

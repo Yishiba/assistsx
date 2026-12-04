@@ -44,6 +44,9 @@ function game(app, start, pages, transitions) {
       page = next;
       return true;
     },
+    swipe() {
+      return this.click({ key: "swipe" });
+    },
     back() {
       page = "home";
       return true;
@@ -51,6 +54,50 @@ function game(app, start, pages, transitions) {
   };
   return { driver, clicks };
 }
+
+test("入口被弹窗拦住时，验证弹窗关闭后重新点入口", async () => {
+  const { app, scheduler } = loadScript();
+  const { driver, clicks } = game(app, "home", {
+    home: ["home", "allianceReward.entry"],
+    popup: ["recovery.popup", "recovery.close"],
+    restored: ["home", "allianceReward.entry"],
+    panel: ["allianceReward.page", "allianceReward.action"],
+    result: ["allianceReward.confirmation", "allianceReward.close"]
+  }, {
+    home: { "allianceReward.entry": "popup" },
+    popup: { "recovery.close": "restored" },
+    restored: { "allianceReward.entry": "panel" },
+    panel: { "allianceReward.action": "result" },
+    result: { "allianceReward.close": "panel" }
+  });
+  const runner = scheduler(driver);
+  await runner.start(app.config.buildTaskQueue({}, "allianceReward"));
+
+  assert.deepEqual(clicks.slice(0, 3), ["allianceReward.entry", "recovery.close", "allianceReward.entry"]);
+  assert.equal(runner.results.get("allianceReward").status, "done");
+});
+
+test("确认领奖后关闭结果直接回首页，本次完成且同日重跑跳过", async () => {
+  const { app, scheduler, saved } = loadScript();
+  const { driver } = game(app, "home", {
+    home: ["home", "bounty.entry"],
+    panel: ["bounty.page", "bounty.action"],
+    result: ["bounty.confirmation", "bounty.close"]
+  }, {
+    home: { "bounty.entry": "panel" },
+    panel: { "bounty.action": "result" },
+    result: { "bounty.close": "home" }
+  });
+  const runner = scheduler(driver);
+  const queue = app.config.buildTaskQueue({}, "bounty");
+  await runner.start(queue);
+  assert.equal(runner.results.get("bounty").status, "done");
+  assert.equal(saved.size, 1);
+
+  await runner.start(queue);
+  assert.equal(runner.results.get("bounty").status, "skipped");
+  assert.equal(runner.results.get("bounty").reason, "本设备今日已确认");
+});
 
 test("旧领奖结果会关闭并跳过，当天仍可重新领奖", async () => {
   const { app, scheduler, saved } = loadScript();
@@ -139,6 +186,55 @@ test("第一个采集目标成功、第二个点选后耗尽，任务标为部�
   assert.equal(runner.results.get("gather").status, "skipped");
   assert.equal(runner.state, "skipped");
   assert.equal(clicks.filter(key => key === "gather.action").length, 1);
+});
+
+test("一种资源不可用时继续处理下一种，并滑动查找屏幕外的资源", async () => {
+  const { app, scheduler } = loadScript();
+  app.selectors.panels.gather.scroll = { from: { x: 30, y: 200 }, to: { x: 30, y: 40 } };
+  const { driver, clicks } = game(app, "home", {
+    home: ["home", "gather.entry"],
+    panel: ["gather.page", "gather.food.choice"],
+    unavailable: ["gather.food.unavailable", "gather.food.closeUnavailable"],
+    woodBelow: ["gather.page"],
+    woodVisible: ["gather.page", "gather.wood.choice"],
+    woodReady: ["gather.page", "gather.wood.ready", "gather.action"],
+    result: ["gather.confirmation", "gather.close"]
+  }, {
+    home: { "gather.entry": "panel" },
+    panel: { "gather.food.choice": "unavailable" },
+    unavailable: { "gather.food.closeUnavailable": "woodBelow" },
+    woodBelow: { swipe: "woodVisible" },
+    woodVisible: { "gather.wood.choice": "woodReady" },
+    woodReady: { "gather.action": "result" },
+    result: { "gather.close": "woodBelow" }
+  });
+  const runner = scheduler(driver);
+  await runner.start(app.config.buildTaskQueue({ resources: ["food", "wood"] }, "gather"));
+
+  assert.deepEqual(clicks, [
+    "gather.entry", "gather.food.choice", "gather.food.closeUnavailable",
+    "swipe", "gather.wood.choice", "gather.action", "gather.close"
+  ]);
+  assert.equal(runner.results.get("gather").status, "partial");
+  assert.match(runner.results.get("gather").reason, /1\/2/);
+});
+
+test("识图报错时仍能在核对页面后使用坐标", async () => {
+  const { app } = loadScript();
+  const taps = [];
+  const driver = app.gameAction.createDeviceDriver({
+    AssistsX: {
+      getPackageName: () => "com.tencent.mm",
+      clickByGesture: async (x, y) => { taps.push([x, y]); return true; }
+    }
+  }, async () => { throw new Error("截图暂不可用"); });
+  const step = { checkpoint: async () => {}, native: work => work() };
+  const target = { image: { template: "button" }, point: { x: 300, y: 400 } };
+
+  assert.equal(await driver.click(target, step, async () => false), false);
+  assert.equal(taps.length, 0);
+  assert.equal(await driver.click(target, step, async () => true), true);
+  assert.deepEqual(taps, [[300, 400]]);
 });
 
 test("节点和节点中心失败后，识图与配置坐标依次尝试", async () => {

@@ -28,8 +28,12 @@ import com.blankj.utilcode.util.AppUtils
 import com.blankj.utilcode.util.GsonUtils
 import com.blankj.utilcode.util.KeyboardUtils
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import com.google.android.material.textfield.TextInputEditText
@@ -679,12 +683,24 @@ open class InstalledPluginsFragment : Fragment() {
     open fun loadInstalledPlugins() {
         lifecycleScope.launch {
             try {
+                try {
+                    val installed = withContext(Dispatchers.IO) { refreshDefaultPlugin() }
+                    if (installed) {
+                        Toast.makeText(context, R.string.default_plugin_installed, Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.makeText(context, "默认插件安装或更新失败\n${e.message}", Toast.LENGTH_SHORT).show()
+                }
                 val pluginsArray = withContext(Dispatchers.IO) {
                     App.pluginRepository.getAllPluginsOnce()
                 }
                 pluginList = pluginsArray
                 pluginAdapter.submitList(pluginList)
                 updateEmptyState(pluginsArray)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(context, "加载插件列表失败：${e.message}", Toast.LENGTH_SHORT).show()
@@ -986,28 +1002,26 @@ open class InstalledPluginsFragment : Fragment() {
     }
 
     open fun checkFirstInstall() {
-        // 检查是否是首次安装
-        if (FirstInstallHelper.isFirstInstall()) {
-            // 首次安装，安装默认插件
-            lifecycleScope.launch(Dispatchers.IO) {
-                try {
-                    installDefaultPlugin()
-                    // 标记为已安装
-                    FirstInstallHelper.markFirstInstallCompleted()
-                    FirstInstallHelper.markDefaultPluginInstalled()
+        loadInstalledPlugins()
+    }
 
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, R.string.default_plugin_installed, Toast.LENGTH_SHORT).show()
-                        // 刷新插件列表
-                        loadInstalledPlugins()
-                    }
-                } catch (e: Exception) {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "安装默认插件失败：${e.message}", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
+    private suspend fun refreshDefaultPlugin(): Boolean = defaultPluginLock.withLock {
+        val config = readDefaultPluginConfig()
+        val packageName = config.getString("packageName")
+        val installed = App.pluginRepository.getPluginByPackageName(packageName)
+        val shouldInstall = if (installed == null) {
+            FirstInstallHelper.isFirstInstall()
+        } else {
+            !installed.isRemote() && installed.versionCode < config.getInt("versionCode")
         }
+        if (!shouldInstall || PluginRuntimeManager.current()?.plugin?.packageName == packageName) {
+            return@withLock false
+        }
+
+        installDefaultPlugin()
+        FirstInstallHelper.markFirstInstallCompleted()
+        FirstInstallHelper.markDefaultPluginInstalled()
+        true
     }
 
     /**
@@ -1015,30 +1029,29 @@ open class InstalledPluginsFragment : Fragment() {
      */
     open suspend fun installDefaultPlugin() {
         withContext(Dispatchers.IO) {
+            val configJson = readDefaultPluginConfig()
+            val packageName = configJson.getString("packageName")
+            val existing = App.pluginRepository.getPluginByPackageName(packageName)
+            val versionCode = configJson.getInt("versionCode")
+            val pluginRoot = File(pluginsDir, packageName)
+            val pluginDir = File(pluginRoot, ".embedded-$versionCode-${UUID.randomUUID()}")
+            check(pluginDir.mkdirs()) { "无法创建内置插件目录" }
+            var retained = false
             try {
-                // 先读取配置文件获取插件信息
-                val configJson = readDefaultPluginConfig()
-                val packageName = configJson.getString("packageName")
-
-                val pluginDir = File(pluginsDir, packageName).apply {
-                    if (exists()) {
-                        deleteRecursively()
-                    }
-                    mkdirs()
-                }
-
-                // 从assets目录复制默认插件文件
                 copyAssetsToPluginDir(defaultPluginAssets, pluginDir)
 
                 // 从配置文件创建默认插件对象
                 // index 兼容两种字段命名：Vue 脚手架 config.json 用 index，旧格式 assistsx_plugin_config.json 用 main
                 val defaultIndex = configJson.optString("index").ifBlank { configJson.optString("main") }
+                check(defaultIndex.isNotBlank() && File(pluginDir, defaultIndex.trimStart('/')).isFile) {
+                    "缺少内置插件入口"
+                }
                 val defaultPlugin = Plugin(
-                    id = UUID.randomUUID().toString(),
+                    id = existing?.id ?: UUID.randomUUID().toString(),
                     name = configJson.optString("name", ""),
                     version = configJson.optString("version", ""),
                     versionName = configJson.optString("versionName", ""),
-                    versionCode = configJson.optInt("versionCode", 0),
+                    versionCode = versionCode,
                     description = configJson.optString("description", ""),
                     path = pluginDir.absolutePath,
                     packageName = packageName,
@@ -1048,13 +1061,24 @@ open class InstalledPluginsFragment : Fragment() {
                     overlayTitle = configJson.optString("overlayTitle", ""),
                     main = configJson.optString("main", ""),
                     index = defaultIndex,
-                    icon = configJson.optString("icon", "")
+                    icon = configJson.optString("icon", ""),
+                    // 保留 WebView 的 origin，沿用已保存的配置和每日领奖记录。
+                    port = existing?.port ?: PluginWebServerManager.DEFAULT_PORT
                 )
 
-                // 保存插件信息
-                savePlugin(defaultPlugin)
-            } catch (e: Exception) {
-                throw Exception("安装默认插件失败：${e.message}")
+                // 文件复制完成后再切换数据库路径，旧版本在更新失败时仍可用。
+                withContext(NonCancellable) {
+                    savePlugin(defaultPlugin)
+                    retained = true
+                }
+                existing?.let {
+                    val previousDir = File(it.path)
+                    if (previousDir.parentFile == pluginRoot && previousDir.name.startsWith(".embedded-")) {
+                        previousDir.deleteRecursively()
+                    }
+                }
+            } finally {
+                if (!retained) pluginDir.deleteRecursively()
             }
         }
     }
@@ -1150,6 +1174,7 @@ open class InstalledPluginsFragment : Fragment() {
     }
 
     companion object {
+        private val defaultPluginLock = Mutex()
         private const val REQUEST_CODE_PICK_PLUGIN = 1001
         private const val DEFAULT_BUFFER_SIZE = 8192
     }

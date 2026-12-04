@@ -26,7 +26,7 @@
           });
           if (outcome === "confirmed") {
             ctx.log("泰坦体力已确认", "success");
-            await flow.closeResult(ctx, panel, stamina.confirmation, stamina.close);
+            await flow.closeResult(ctx, panel, { confirmation: stamina.confirmation, close: stamina.close });
             outcome = await flow.confirmAction(ctx, panel, {
               label: "补充体力后跟车", exhausted: panel.exhausted, blocked: stamina.low
             });

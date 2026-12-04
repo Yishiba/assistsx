@@ -46,8 +46,16 @@
   const ids = [...app.config.daily, ...app.config.rewards, ...app.config.repeat].map(([id]) => id);
   const panels = Object.fromEntries(ids.map(id => [id, flow(id)]));
   panels.gather.variants = variants("gather", app.config.resources.map(([id]) => id));
+  for (const [id, variant] of Object.entries(panels.gather.variants)) {
+    variant.unavailable = target(`gather.${id}.unavailable`);
+    variant.closeUnavailable = target(`gather.${id}.closeUnavailable`);
+  }
   panels.ruins.variants = variants("ruins", app.config.ruinsLevels);
   panels.cave.variants = variants("cave", Array.from({ length: app.config.numbers.caveMaxLevel.max - 1 }, (_, index) => index + 1));
+  for (const id of ["gather", "ruins", "cave"]) {
+    // 【待真机确认】列表滑动区域使用屏幕像素 { from: { x, y }, to: { x, y } }。
+    panels[id].scroll = target(`${id}.scroll`);
+  }
   const stamina = {
     low: target("titan.stamina.low"),
     action: target("titan.stamina.action"),

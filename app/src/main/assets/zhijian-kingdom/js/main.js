@@ -91,14 +91,14 @@
     syncForm();
   }
 
-  function renderQueue(queue, instance) {
+  function renderQueue(queue, instance, showResults) {
     const list = byId("queue");
     const fragment = document.createDocumentFragment();
     for (const item of queue) {
       const row = document.createElement("li");
       row.textContent = item.name;
       if (item.id === instance.current?.id) row.setAttribute("aria-current", "step");
-      const result = instance.results.get(item.id);
+      const result = showResults ? instance.results.get(item.id) : undefined;
       const needsCalibration = driver.mode === "device" && !item.skipReason &&
         app.taskFlow.missingMarkers(actions, item.id, item.options).length > 0;
       const detail = result ? resultNames[result.status] : item.skipReason ||
@@ -137,16 +137,20 @@
     const paused = instance.state === "paused";
     const stopping = instance.state === "stopping";
     const queue = active ? runningQueue : previewQueue();
+    const showResults = active || JSON.stringify(queue) === JSON.stringify(runningQueue);
+    const displayState = showResults ? instance.state : "idle";
     const state = byId("state");
-    if (state.textContent !== stateNames[instance.state]) {
-      state.textContent = stateNames[instance.state];
-      state.dataset.state = instance.state;
+    if (state.textContent !== stateNames[displayState]) {
+      state.textContent = stateNames[displayState];
+      state.dataset.state = displayState;
     }
     byId("current-task").textContent = instance.current?.name || "暂无任务";
     byId("current-step").textContent = instance.stepName;
-    byId("progress-label").textContent = `${instance.position} / ${instance.total}`;
-    byId("progress").max = instance.total || 1;
-    byId("progress").value = instance.position;
+    const position = showResults ? instance.position : 0;
+    const total = showResults ? instance.total : queue.length;
+    byId("progress-label").textContent = `${position} / ${total}`;
+    byId("progress").max = total || 1;
+    byId("progress").value = position;
     byId("start").disabled = active || bridgeMissing || !queue.length || floatBusy;
     byId("start").textContent = runMode === "single" ? "运行单任务" : "运行脚本";
     byId("float").disabled = !float || active || floatBusy;
@@ -154,7 +158,7 @@
     byId("toggle").textContent = paused ? "继续" : "暂停";
     byId("skip").disabled = !instance.task || instance.task.signal.aborted || stopping;
     byId("stop").disabled = !active || stopping;
-    renderQueue(queue, instance);
+    renderQueue(queue, instance, showResults);
     renderLogs(instance.logs);
     if (!byId("guide-view").hidden) renderCalibration();
   }
@@ -240,20 +244,22 @@
   });
   byId("start").addEventListener("click", async () => {
     syncInputs();
-    runningQueue = previewQueue();
+    const queue = previewQueue();
+    const startQueue = () => {
+      if (scheduler.run) return;
+      runningQueue = queue;
+      return scheduler.start(queue);
+    };
     byId("runtime-notice").textContent = "";
     try {
       if (navigator.locks) {
-        const queue = runningQueue;
         await navigator.locks.request(`zhijian-run.${driver.mode}`, { ifAvailable: true }, async lock => {
-          if (lock) {
-            runningQueue = queue;
-            await scheduler.start(queue);
-          } else {
+          if (lock) await startQueue();
+          else {
             byId("runtime-notice").textContent = "另一个窗口已有任务在运行。";
           }
         });
-      } else await scheduler.start(runningQueue);
+      } else await startQueue();
     } catch (error) {
       byId("runtime-notice").textContent = error.message;
     }

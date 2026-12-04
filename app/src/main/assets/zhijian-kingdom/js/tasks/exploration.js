@@ -4,14 +4,17 @@
   const flow = app.taskFlow;
   const resources = new Map(app.config.resources);
 
-  async function selectVariant(ctx, panel, values) {
+  async function selectVariant(ctx, panel, values, unavailable) {
     let selected;
     let sent = false;
+    let swipes = 0;
+    const { from, to } = panel.scroll;
     return ctx.step("选择目标并核对界面", async step => {
       const { actions } = ctx;
       while (true) {
+        if (await actions.find(panel.exhausted, step)) return { outcome: "exhausted" };
+        if (await actions.find(unavailable, step)) return { outcome: "unavailable" };
         if (selected !== undefined && await actions.find(panel.variants[selected].ready, step)) return { value: selected };
-        if (await actions.find(panel.exhausted, step)) return { unavailable: true };
         if (!sent && await actions.find(panel.page, step)) {
           for (const value of values) {
             const variant = panel.variants[value];
@@ -20,6 +23,13 @@
             selected = value;
             sent = await actions.click(variant.choice, step, panel.page);
             if (sent) break;
+          }
+          if (!sent && from && to && await actions.find(panel.page, step)) {
+            // 先向下找三次，再反向查找，覆盖列表起始位置之前的内容。
+            if (swipes >= 9) return { outcome: "notFound" };
+            const moved = swipes < 3 ? await actions.swipe(from, to, step) : await actions.swipe(to, from, step);
+            if (!moved) return false;
+            swipes += 1;
           }
         }
         await actions.delay(180, step);
@@ -41,13 +51,19 @@
       let confirmed = 0;
       let unavailableReason;
       for (const group of groups) {
-        const selection = await selectVariant(ctx, panel, group);
-        if (selection.unavailable) break;
-        const value = selection.value;
-        const result = await flow.confirmAction(ctx, panel, {
-          guard: panel.variants[value].ready,
-          exhausted: panel.exhausted
+        const resource = id === "gather" ? panel.variants[group[0]] : undefined;
+        const { value, outcome } = await selectVariant(ctx, panel, group, resource?.unavailable);
+        const result = outcome || await flow.confirmAction(ctx, panel, {
+          guard: panel.variants[value].ready, exhausted: panel.exhausted,
+          unavailable: resource?.unavailable
         });
+        if (result === "unavailable") {
+          if (actions.canPress(resource.closeUnavailable)) {
+            await flow.closeResult(ctx, panel, { confirmation: resource.unavailable, close: resource.closeUnavailable });
+          }
+          continue;
+        }
+        if (result === "notFound") continue;
         if (result !== "confirmed") {
           if (result === "stale") unavailableReason = flow.staleResultReason;
           break;
@@ -78,7 +94,7 @@
   flow.register("treasury", async (ctx, panel) => {
     await flow.openPage(ctx, panel);
     const result = await flow.confirmAction(ctx, panel, { already: panel.already, exhausted: panel.exhausted });
-    if (result === "confirmed") await flow.closeResult(ctx, panel);
+    if (result === "confirmed") await flow.closeResult(ctx, panel, { allowHome: true });
     await flow.finish(ctx, panel);
     if (result === "stale") return { skip: flow.staleResultReason };
     if (result !== "confirmed") return { skip: "游戏显示没有可领取的宝库奖励" };

@@ -45,7 +45,14 @@
       if (!target.image || !hasMatcher || !inWeChat()) return null;
       // 扩展参数含 template、region、threshold、sdk 和 signal。识图器只返回点。
       const request = { ...target.image, sdk, signal: step.signal };
-      const point = await matchImage(request);
+      let point;
+      try {
+        point = await matchImage(request);
+      } catch {
+        // 截图或匹配失败按本次未找到处理，取消仍由下方检查点传递。
+        await step.checkpoint();
+        return null;
+      }
       await step.checkpoint();
       return validPoint(point) ? point : null;
     }
@@ -201,12 +208,13 @@
       async recover(guard, step, { allowBack }) {
         const popup = selectors.recovery;
         if (await actions.find(popup.popup, step) && await actions.click(popup.close, step, popup.popup)) {
-          return "已尝试关闭已知弹窗";
+          while (await actions.find(popup.popup, step)) await actions.delay(180, step);
+          return { message: "已关闭已知弹窗", popupClosed: true };
         }
         if (allowBack && guard && await actions.back(guard, step)) {
-          return "已从确认的游戏页面回退";
+          return { message: "已从确认的游戏页面回退" };
         }
-        return "未识别可恢复的弹窗或页面";
+        return { message: "未识别可恢复的弹窗或页面" };
       }
     };
     return actions;

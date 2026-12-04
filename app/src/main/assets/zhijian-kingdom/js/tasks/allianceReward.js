@@ -12,7 +12,7 @@
         exhausted: panel.exhausted,
         onConfirmed: ctx.recordDaily
       });
-      if (outcome === "confirmed") await flow.closeResult(ctx, panel);
+      if (outcome === "confirmed") await flow.closeResult(ctx, panel, { allowHome: true });
       await flow.finish(ctx, panel);
       if (outcome === "stale") return { skip: flow.staleResultReason };
       if (outcome === "already") return { skip: "游戏显示已处理" };

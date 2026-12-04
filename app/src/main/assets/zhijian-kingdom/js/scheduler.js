@@ -263,12 +263,13 @@
           this.log(`${name}：${error.message || error}，准备重试 ${index + 1}/${retries}`, "warn");
           if (index + 1 === this.recoverAfter && options.recover !== false) {
             try {
-              const message = await this.attempt(signal, this.timeout, step => {
+              const recovery = await this.attempt(signal, this.timeout, step => {
                 return this.actions.recover(options.guard, step, {
                   allowBack: options.allowBack !== false
                 });
               });
-              this.log(message, "warn");
+              if (recovery.popupClosed) options.onPopupClosed?.();
+              this.log(recovery.message, "warn");
             } catch (recoveryError) {
               if (signal.aborted) throw signal.reason;
               this.log(`兜底未完成：${recoveryError.message || recoveryError}`, "warn");
