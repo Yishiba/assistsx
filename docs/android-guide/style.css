@@ -52,6 +52,7 @@ button { font: inherit; cursor: pointer; }
 .file-symbol span { font-size: .875rem; font-weight: 800; }
 .file-name { font-weight: 800; overflow-wrap: anywhere; }
 .file-visual p:last-child { color: var(--subtle); }
+.step-visuals { display: grid; gap: 14px; min-width: 0; }
 .figure { min-width: 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: #fff; }
 .zoom-link { display: block; }
 .screen { position: relative; overflow: hidden; background: #ecebf2; }
@@ -64,11 +65,14 @@ button { font: inherit; cursor: pointer; }
 .screen--overlay-setting img { transform: translateY(-16.15%); }
 .screen--launcher { aspect-ratio: 1080 / 480; }
 .screen--launcher img { transform: translateY(-5.33%); }
+.screen--run { aspect-ratio: 864 / 650; }
+.screen--run img { width: 125%; transform: translate(-10%, -43.33%); }
 .marker { position: absolute; border: 3px solid #5e8207; border-radius: 11px; box-shadow: 0 0 0 1px #edf7d2; pointer-events: none; }
 .marker--console { left: 2.5%; top: 8%; width: 95%; height: 87%; border-color: #abf075; }
 .marker--accessibility { left: 76.5%; top: 68%; width: 15.5%; height: 19%; }
 .marker--overlay-setting { left: 81.5%; top: 78.5%; width: 15.6%; height: 12%; }
 .marker--launcher { left: 3%; top: 35%; width: 94%; height: 56%; border-color: #abf075; }
+.marker--run { left: 6.5%; top: 61.4%; width: 43%; height: 20.4%; border-color: #abf075; }
 .figure figcaption { display: flex; flex-wrap: wrap; gap: 3px 12px; justify-content: space-between; padding: 10px 12px; font-weight: 700; font-size: .94rem; }
 .figure figcaption span { color: var(--subtle); font-weight: 500; }
 .help { max-width: 43em; padding-block: 35px 8px; }
