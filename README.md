@@ -2,6 +2,8 @@
 
 ## 指尖王国内置版
 
+[打开安卓使用图解](https://zhijian-android-guide.dayuwuxian.chatgpt.site)。手机可直接查看安装、无障碍、悬浮窗和启动步骤。网页源文件在 [docs/android-guide](docs/android-guide/)。
+
 本分支把指尖王国控制台放在 `app/src/main/assets/zhijian-kingdom`。首次开启无障碍服务后，宿主会注册内置插件，列表中点「指尖王国 · 日常挂机」即可打开。首次运行会引导开启悬浮窗。安装使用一个 APK。
 
 应用包名为 `local.zhijian.kingdom.automation`。发布构建用 `:app:assembleRelease`，从 `ZHIJIAN_ANDROID_KEYSTORE` 和 `ZHIJIAN_ANDROID_KEYSTORE_PASSWORD` 读取本机签名配置。密钥别名为 `zhijian-android`。后续安装包需沿用同一签名。
