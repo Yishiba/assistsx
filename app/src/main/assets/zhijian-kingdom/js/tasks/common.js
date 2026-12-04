@@ -3,6 +3,7 @@
 
   const { home, panels, stamina } = app.selectors;
   const dailyIds = new Set(app.config.rewards.map(([id]) => id));
+  const staleResultReason = "发现操作前已存在的结果";
   app.tasks = Object.create(null);
 
   function choices(id, options) {
@@ -123,6 +124,7 @@
       const { actions } = ctx;
       while (true) {
         if (await actions.find(success, step)) {
+          if (!sent) return "stale";
           onConfirmed?.();
           return "confirmed";
         }
@@ -142,5 +144,5 @@
     }, { allowBack: false });
   }
 
-  app.taskFlow = { register, choices, missingMarkers, openPage, closeResult, finish, confirmAction };
+  app.taskFlow = { register, choices, missingMarkers, openPage, closeResult, finish, confirmAction, staleResultReason };
 })(window.Kingdom);

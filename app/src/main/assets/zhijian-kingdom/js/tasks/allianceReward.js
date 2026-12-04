@@ -14,6 +14,7 @@
       });
       if (outcome === "confirmed") await flow.closeResult(ctx, panel);
       await flow.finish(ctx, panel);
+      if (outcome === "stale") return { skip: flow.staleResultReason };
       if (outcome === "already") return { skip: "游戏显示已处理" };
       if (outcome === "exhausted") return { skip: "游戏显示没有可执行项" };
     });

@@ -11,7 +11,7 @@
       const { actions } = ctx;
       while (true) {
         if (selected !== undefined && await actions.find(panel.variants[selected].ready, step)) return { value: selected };
-        if (!sent && await actions.find(panel.exhausted, step)) return { unavailable: true };
+        if (await actions.find(panel.exhausted, step)) return { unavailable: true };
         if (!sent && await actions.find(panel.page, step)) {
           for (const value of values) {
             const variant = panel.variants[value];
@@ -39,6 +39,7 @@
       const groups = id === "cave" ? [eligible] : eligible.map(value => [value]);
       await flow.openPage(ctx, panel);
       let confirmed = 0;
+      let unavailableReason;
       for (const group of groups) {
         const selection = await selectVariant(ctx, panel, group);
         if (selection.unavailable) break;
@@ -47,7 +48,10 @@
           guard: panel.variants[value].ready,
           exhausted: panel.exhausted
         });
-        if (result !== "confirmed") break;
+        if (result !== "confirmed") {
+          if (result === "stale") unavailableReason = flow.staleResultReason;
+          break;
+        }
         confirmed += 1;
         const name = id === "gather" ? `采集 ${resources.get(value)}` :
           `${id === "cave" ? "洞穴" : "废墟"} ${value} 级`;
@@ -55,8 +59,10 @@
         await flow.closeResult(ctx, panel);
       }
       await flow.finish(ctx, panel);
-      if (!confirmed) return { skip: "游戏显示没有可用目标" };
-      if (confirmed < groups.length) return { partial: `已确认 ${confirmed}/${groups.length} 个目标，其余目标当前不可用` };
+      if (!confirmed) return { skip: unavailableReason || "游戏显示没有可用目标" };
+      if (confirmed < groups.length) {
+        return { partial: `已确认 ${confirmed}/${groups.length} 个目标，${unavailableReason || "其余目标当前不可用"}` };
+      }
     });
   }
 
@@ -74,6 +80,7 @@
     const result = await flow.confirmAction(ctx, panel, { already: panel.already, exhausted: panel.exhausted });
     if (result === "confirmed") await flow.closeResult(ctx, panel);
     await flow.finish(ctx, panel);
+    if (result === "stale") return { skip: flow.staleResultReason };
     if (result !== "confirmed") return { skip: "游戏显示没有可领取的宝库奖励" };
   }, ({ treasuryFrom, treasuryUntil }) => {
     if (!treasuryFrom || !treasuryUntil) return "请先设置宝库时间段";

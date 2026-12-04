@@ -21,17 +21,20 @@
         });
         if (outcome === "blocked" && id === "titan" && options.titanStamina) {
           // 仅在识别到体力不足时点击明确标定的补给控件。
-          await flow.confirmAction(ctx, panel, {
+          outcome = await flow.confirmAction(ctx, panel, {
             label: "补充泰坦体力", guard: stamina.low, button: stamina.action, success: stamina.confirmation
           });
-          ctx.log("泰坦体力已确认", "success");
-          await flow.closeResult(ctx, panel, stamina.confirmation, stamina.close);
-          outcome = await flow.confirmAction(ctx, panel, {
-            label: "补充体力后跟车", exhausted: panel.exhausted, blocked: stamina.low
-          });
+          if (outcome === "confirmed") {
+            ctx.log("泰坦体力已确认", "success");
+            await flow.closeResult(ctx, panel, stamina.confirmation, stamina.close);
+            outcome = await flow.confirmAction(ctx, panel, {
+              label: "补充体力后跟车", exhausted: panel.exhausted, blocked: stamina.low
+            });
+          }
         }
         if (outcome !== "confirmed") {
-          const reason = outcome === "blocked" ? "体力不足" : "游戏显示次数耗尽";
+          const reason = outcome === "stale" ? flow.staleResultReason :
+            outcome === "blocked" ? "体力不足" : "游戏显示次数耗尽";
           ctx.log(`${name} ${reason}，已确认 ${confirmed} 次`, "warn");
           await flow.finish(ctx, panel);
           return confirmed ? { partial: `${reason}，确认 ${confirmed}/${count} 次` } : { skip: reason };

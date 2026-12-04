@@ -29,10 +29,11 @@
       return Boolean(target && (target.id || target.text || (target.image && hasMatcher)));
     }
 
-    function findNode(target) {
+    function findNode(target, requireEnabled = false) {
       // MCP core.assistsx-api / core.node-and-selectors：同步调用返回 Node[]。
       const byId = target.id ? ax.findById(target.id, scope) : [];
-      const usable = node => node.isVisibleToUser !== false && node.isEnabled !== false;
+      // 已领取等禁用状态仍可作为识别标志，只有点击需要节点可用。
+      const usable = node => node.isVisibleToUser !== false && (!requireEnabled || node.isEnabled !== false);
       const matched = byId.find(node => usable(node) && (!target.text || node.text === target.text));
       if (matched || !target.text) return matched;
       return ax.findByTextAllMatch(target.text, scope).find(node => {
@@ -73,7 +74,7 @@
       },
       async click(target, step, verify) {
         if (!inWeChat()) return false;
-        const node = findNode(target);
+        const node = findNode(target, true);
         if (node) {
           // Node.click() 返回 boolean。文本节点可尝试最近的可点击父节点。
           const clickable = node.isClickable ? node : ax.findFirstParentClickable(node);
@@ -81,12 +82,16 @@
           const bounds = node.bounds;
           if (bounds && !bounds.isEmpty) {
             const point = { x: bounds.centerX, y: bounds.centerY };
-            if (validPoint(point)) return tap(point, step);
+            if (validPoint(point) && await tap(point, step)) return true;
           }
         }
-        const point = await imagePoint(target, step) || target.point;
-        if (!point || !await verify()) return false;
-        return tap(point, step);
+        const matchedPoint = await imagePoint(target, step);
+        if (matchedPoint) {
+          if (!await verify()) return false;
+          if (await tap(matchedPoint, step)) return true;
+        }
+        if (!validPoint(target.point) || !await verify()) return false;
+        return tap(target.point, step);
       },
       async swipe(from, to, duration, step) {
         await step.checkpoint();
